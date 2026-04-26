@@ -1,0 +1,141 @@
+// Prisma schema for SQL Server Attendance System
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  permissions String?  // JSON string storing permissions
+  users     User[]
+}
+
+model User {
+  id                Int        @id @default(autoincrement())
+  nik               String     @unique
+  name              String
+  email             String     @unique
+  password          String
+  roleId            Int
+  role              Role       @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  deviceFingerprint String?
+  pendingDeviceFp   String?
+  deviceChangeToken String?
+  deviceChangeExp   DateTime?
+  emailVerifiedAt   DateTime?
+  rememberToken     String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  attendances        Attendance[]
+  salaries           Salary[]
+  forms              Form[]
+  announcements      Announcement[] @relation("CreatedByAnnouncement")
+  approvedForms      Form[]        @relation("ApprovedByForm")
+  deviceLogs         DeviceLog[]
+}
+
+model Attendance {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  user              User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  checkIn           DateTime @default(now())
+  checkOut          DateTime?
+  method            String   // 'gps', 'face', 'qr'
+  lat               Float?
+  lng               Float?
+  faceVerified      Boolean  @default(false)
+  barcodeUsed       Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  verification      AttendanceVerification?
+  @@index([userId])
+  @@index([checkIn])
+}
+
+model AttendanceVerification {
+  id           Int      @id @default(autoincrement())
+  attendanceId Int      @unique
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  gpsDistance  Float?
+  faceScore    Float?
+  barcodeCode  String?
+  verifiedAt   DateTime @default(now())
+
+  @@index([attendanceId])
+}
+
+model Salary {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  period     String   // e.g., '2024-01'
+  baseSalary Float
+  overtime   Float    @default(0)
+  total      Float
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  details    SalaryDetail[]
+  @@index([userId])
+  @@index([period])
+}
+
+model SalaryDetail {
+  id        Int      @id @default(autoincrement())
+  salaryId  Int
+  salary    Salary   @relation(fields: [salaryId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  detailType String  // 'bpjs', 'bpjs_tk', 'koperasi', 'other'
+  amount    Float
+  label     String
+}
+
+model Form {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  user           User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  formType       String   @map("type")
+  formStatus     String   @map("status") @default("pending")
+  attachmentPath String?
+  notes          String?
+  approvedBy     Int?
+  approvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  approver       User?    @relation("ApprovedByForm", fields: [approvedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([userId])
+  @@index([formStatus])
+}
+
+model Announcement {
+  id          Int      @id @default(autoincrement())
+  title       String
+  body        String
+  createdBy   Int
+  creator     User     @relation("CreatedByAnnouncement", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  publishAt   DateTime @default(now())
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdBy])
+}
+
+model DeviceLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fingerprint String
+  ip        String
+  userAgent String
+  action    String   // login, logout, device_change, denied
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
